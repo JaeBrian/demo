@@ -12,7 +12,7 @@ import { RecentHeaderVersions } from "./RecentHeaderVersions";
 vi.mock("../../lib/dingo/utxorpc/streaming", () => ({ getSyncClient: vi.fn() }));
 afterEach(() => notifyManager.setScheduler((callback) => setTimeout(callback, 0)));
 
-it.each(["full", "missing", "pre-plutus"])("shares the header read and reports memory-full or unavailable instead of byte-only capacity (mode=%s)", async (mode) => {
+it.each(["full", "missing", "pre-plutus"])("shares the header read and limits capacity by memory, missing limits, or pre-Plutus limits (mode=%s)", async (mode) => {
   notifyManager.setScheduler(queueMicrotask);
   const hash = "11".repeat(32);
   const missing = mode === "missing", prePlutus = mode === "pre-plutus";
@@ -39,17 +39,23 @@ it.each(["full", "missing", "pre-plutus"])("shares the header read and reports m
     </QueryClientProvider></MemoryRouter>));
     expect(fetchBlock).toHaveBeenCalledTimes(1);
     expect(container.querySelector(".header-version")?.textContent).toContain(prePlutus ? "4.0" : "11.0");
+    const summary = container.querySelector(".block-capacity-summary");
+    const meter = (label: string) =>
+      container.querySelector(`[role="meter"][aria-label="${label}"]`);
     if (missing) {
-      expect(container.textContent).toContain("Dingo did not return valid block execution limits.");
       expect(container.querySelector('[aria-label="Block resource capacity"]')).toBeNull();
+      expect(summary).toBeNull();
+      expect(container.querySelector('[role="meter"]')).toBeNull();
     } else if (prePlutus) {
-      expect(container.textContent).toContain("Execution memory: not applicable in this epoch.");
-      expect(container.querySelector(".block-capacity-summary")?.textContent).toContain("1.0%");
+      expect(summary?.querySelector("strong")?.textContent).toBe("1.0%");
+      expect(summary?.hasAttribute("data-full")).toBe(false);
+      expect(meter("Execution memory")).toBeNull();
+      expect(meter("Body bytes")?.getAttribute("aria-valuenow")).toBe("1");
     } else {
-      expect(container.querySelector(".block-capacity-summary[data-full]")?.textContent).toContain("100.0%");
-      expect(container.textContent).toContain("Full, limited by execution memory");
-      expect(container.querySelector('[role="meter"][aria-label="Execution memory"]')?.getAttribute("aria-valuenow")).toBe("100");
-      expect(container.querySelector('[role="meter"][aria-label="Body bytes"]')?.getAttribute("aria-valuenow")).toBe("1");
+      expect(summary?.hasAttribute("data-full")).toBe(true);
+      expect(summary?.querySelector("strong")?.textContent).toBe("100.0%");
+      expect(meter("Execution memory")?.getAttribute("aria-valuenow")).toBe("100");
+      expect(meter("Body bytes")?.getAttribute("aria-valuenow")).toBe("1");
     }
   } finally {
     await act(async () => root.unmount());

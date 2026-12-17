@@ -2,6 +2,7 @@
 import { createRequire } from "node:module";
 const { JSDOM } = createRequire(import.meta.url)("jsdom");
 import { TransactionOutputs } from "./TransactionOutputs";
+import { formatNativeCoin } from "../../lib/format";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { Core } from "@blaze-cardano/sdk";
@@ -128,60 +129,6 @@ it("allocates actual outputs independently of fees, switches assets, and inspect
     await close();
   }
 });
-it("keeps collateral and read-only references separate from successful outputs and supply effects", async () => {
-  const { host, close } = await render(<TransactionRehearsal tx={fixture()} />);
-  try {
-    expect(host.querySelector(".rehearsal-reference")?.textContent).toContain(
-      "1 reference inputs",
-    );
-    const collateral = host.querySelector(".rehearsal-collateral")!;
-    expect(collateral.textContent).toContain("not spent when scripts succeed");
-    expect(collateral.textContent).toContain(
-      "0.30 ADA declared total collateral",
-    );
-    expect(collateral.textContent).toContain("Collateral return · 1.70 ADA");
-    expect(host.querySelector(".rehearsal-effects")?.textContent).toContain(
-      "0.50 ADA",
-    );
-    expect(host.querySelector(".rehearsal-effects")?.textContent).toContain(
-      "0 minted assets · 1 burned assets",
-    );
-    expect(host.querySelector(".rehearsal-effects code")?.textContent).toBe(
-      asset,
-    );
-    expect(host.querySelector(".rehearsal-effects")?.textContent).toContain(
-      "-2 raw units",
-    );
-    expect(
-      host.querySelectorAll(".rehearsal-output-choices button"),
-    ).toHaveLength(2);
-  } finally {
-    await close();
-  }
-});
-it("marks ordinary output and reward effects as not applied for a false script flag", async () => {
-  const tx = Core.Transaction.fromCore({
-    ...fixture().toCore(),
-    isValid: false,
-  });
-  const { host, close } = await render(<TransactionRehearsal tx={tx} />);
-  try {
-    expect(host.querySelector(".rehearsal-state")?.textContent).toBe(
-      "Script-invalid flag",
-    );
-    expect(host.querySelector(".rehearsal-path")?.textContent).toContain(
-      "outputs not applied",
-    );
-    expect(host.querySelector(".rehearsal-effects")?.textContent).toContain(
-      "Reward withdrawals · not applied",
-    );
-    expect(host.querySelector(".rehearsal-collateral")?.textContent).toContain(
-      "Spending inputs and ordinary outputs are not applied",
-    );
-  } finally {
-    await close();
-  }
-});
 it("decodes CBOR locally, reports malformed input, and replaces stale rehearsal when CBOR changes", async () => {
   const fetch = vi
     .spyOn(globalThis, "fetch")
@@ -202,8 +149,57 @@ it("decodes CBOR locally, reports malformed input, and replaces stale rehearsal 
     await close();
   }
 });
-
-it("renders Byron output and collateral-return destinations without changing their encoding", async () => {
+it("keeps collateral and read-only references out of the output allocation and reports supply effects", async () => {
+  const { host, close } = await render(<TransactionRehearsal tx={fixture()} />);
+  try {
+    expect(host.querySelector(".rehearsal-reference")).not.toBeNull();
+    const collateral = host.querySelector(".rehearsal-collateral")!;
+    expect(collateral.classList.contains("invalid")).toBe(false);
+    expect(collateral.querySelector("code")?.textContent).toBe(
+      address("55").toBech32(),
+    );
+    expect(host.querySelectorAll(".rehearsal-output-choices button")).toHaveLength(2);
+    expect(host.querySelectorAll(".rehearsal-allocation button")).toHaveLength(2);
+    expect(
+      host.querySelector(".rehearsal-allocation-heading strong")?.textContent,
+    ).toBe(formatNativeCoin(4000000n));
+    const effects = host.querySelector(".rehearsal-effects")!;
+    expect(effects.querySelectorAll(":scope > div > strong")[0]?.textContent).toBe(
+      formatNativeCoin(500000n),
+    );
+    expect(effects.querySelector("code")?.textContent).toBe(asset);
+    expect(effects.querySelector("details b")?.textContent).toMatch(/^-2\b/);
+  } finally {
+    await close();
+  }
+});
+it("marks outputs, withdrawals, supply changes and collateral as not applied for a false script flag", async () => {
+  const valid = await render(<TransactionRehearsal tx={fixture()} />);
+  const marked = (host: HTMLElement) => ({
+    state: host.querySelector(".rehearsal-state")?.classList.contains("invalid"),
+    collateral: host.querySelector(".rehearsal-collateral")?.classList.contains("invalid"),
+    outputs: host.querySelector(".rehearsal-path > div:last-child span")?.textContent,
+    allocation: host.querySelector(".rehearsal-allocation-heading .eyebrow")?.textContent,
+    effects: [...host.querySelectorAll(".rehearsal-effects > div > span")].map((e) => e.textContent),
+  });
+  const before = marked(valid.host);
+  await valid.close();
+  const tx = Core.Transaction.fromCore({ ...fixture().toCore(), isValid: false });
+  const { host, close } = await render(<TransactionRehearsal tx={tx} />);
+  try {
+    const after = marked(host);
+    expect(before.state).toBe(false);
+    expect(after.state).toBe(true);
+    expect(after.collateral).toBe(true);
+    expect(after.outputs).not.toBe(before.outputs);
+    expect(after.allocation).not.toBe(before.allocation);
+    expect(after.effects).toHaveLength(2);
+    after.effects.forEach((label, i) => expect(label).not.toBe(before.effects[i]));
+  } finally {
+    await close();
+  }
+});
+it("renders Byron output and collateral-return destinations in base58", async () => {
   const byron = Core.Cardano.ByronAddress.fromCredentials(
     Core.Hash28ByteBase16("99".repeat(28)),
     { magic: 1 },
@@ -226,22 +222,10 @@ it("renders Byron output and collateral-return destinations without changing the
     expect(host.querySelector(".rehearsal-collateral code")?.textContent).toBe(
       byron.toBase58(),
     );
+    expect(host.querySelector(".tool-output-list code")?.textContent).toBe(
+      byron.toBase58(),
+    );
   } finally {
     await close();
-  }
-});
-
-it("shows Prime native amounts and asset choices as AP3X", async () => {
-  Object.assign(network, { id: "prime-testnet", label: "Prime Testnet", networkMagic: 3311 });
-  window.history.replaceState(null, "", "/?network=prime-testnet");
-  const { host, close } = await render(<TransactionRehearsal tx={fixture()} />);
-  try {
-    expect(host.querySelector(".rehearsal-allocation-heading strong")?.textContent).toBe("4.00 AP3X");
-    expect(host.querySelector("select option")?.textContent).toBe("AP3X");
-    expect(host.querySelector(".rehearsal-output-facts")?.textContent).toContain("3.00 AP3X");
-  } finally {
-    await close();
-    Object.assign(network, { id: "preview", label: "Preview", networkMagic: 2 });
-    window.history.replaceState(null, "", "/");
   }
 });

@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { Core } from "@blaze-cardano/sdk";
 import { TransactionFlow } from "./TransactionFlow";
+import { formatNativeCoin } from "../../lib/format";
 const dom = new JSDOM("<!doctype html><html><body></body></html>", {
   url: "http://localhost",
 });
@@ -144,7 +145,7 @@ it("expands every branch instead of dropping small destinations", async () => {
     await view.close();
   }
 });
-it("keeps reference and unused collateral outside successful value flows", async () => {
+it("keeps reference and unused collateral inputs outside successful value flows", async () => {
   const a = address("11");
   const view = await render({
     ...fixture(),
@@ -156,20 +157,18 @@ it("keeps reference and unused collateral outside successful value flows", async
     outputs: [row(address("22"), "2000000")],
   });
   try {
-    expect(view.host.querySelector(".river-totals")?.textContent).toContain(
-      "Balanced",
-    );
-    expect(view.host.querySelector(".river-totals")?.textContent).toContain(
-      "3.00 ADA",
-    );
-    expect(view.host.querySelector(".river-totals")?.textContent).not.toContain(
-      "18.00 ADA",
-    );
+    const totals = [
+      ...view.host.querySelectorAll(".river-totals strong"),
+    ].map((el) => el.textContent);
+    expect(totals[0]).toBe(formatNativeCoin(3000000n));
+    expect(totals[2]).toBe(totals[0]);
+    expect(
+      view.host.querySelectorAll('.river-svg [role="button"]'),
+    ).toHaveLength(3);
   } finally {
     await view.close();
   }
 });
-
 it("removes inspection of hidden branches when returning to main branches", async () => {
   const view = await render({
     ...fixture(),

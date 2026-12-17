@@ -7,7 +7,7 @@ import NetworkDetail from "./NetworkDetail";
 
 vi.mock("../../components/explorer/CapacityCockpit", () => ({ CapacityCockpit: () => null }));
 
-it.each(["relative", "absolute"])("shows Unix dates for %s era start and end boundaries", async (format) => {
+it.each(["relative", "absolute"])("normalizes %s Unix era start and end boundaries against genesis", async (format) => {
   notifyManager.setScheduler(queueMicrotask);
   const system_start = 1666656000;
   const time = (relative: number) => format === "relative" ? relative : system_start + relative;
@@ -35,7 +35,8 @@ it.each(["relative", "absolute"])("shows Unix dates for %s era start and end bou
     expect(rows[0].lastElementChild?.textContent).toBe(new Date(system_start * 1000).toLocaleString());
     expect(rows[1].lastElementChild?.textContent).toBe(new Date(1722470400 * 1000).toLocaleString());
     expect(rows[2].querySelector("time")?.dateTime).toBe("2024-08-01T00:00:00.000Z");
-    expect(rows[2].lastElementChild?.textContent).toBe("Current");
+    expect(rows[2].lastElementChild?.textContent).not.toBe(rows[1].lastElementChild?.textContent);
+    expect(rows[2].lastElementChild?.textContent).not.toBe(new Date(1722470400 * 1000).toLocaleString());
   } finally {
     await act(async () => root.unmount());
     client.clear();

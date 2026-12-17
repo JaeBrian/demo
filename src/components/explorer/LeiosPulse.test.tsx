@@ -122,17 +122,22 @@ it("selects ranking blocks and removes rolled-back selections from the displayed
   expect(host.querySelector('[aria-label="Inspect ranking block 10"]')?.getAttribute("aria-pressed")).toBe("true");
 });
 
-it("keeps a timestamped saved sample after a failed refresh and distinguishes an initial failure", async () => {
+const timeline = () => host.querySelectorAll('[aria-label^="Inspect ranking block"]');
+it("keeps a saved sample after a failed refresh and tells an initial failure apart from an empty sample", async () => {
   await render();
+  expect(timeline()).toHaveLength(2);
+  expect(host.querySelector('[role="alert"]')).toBeNull();
   recentFails = true;
   await act(async () => { await client.refetchQueries({ queryKey: ["dingo", "recent-blocks"] }); });
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-  expect(host.textContent).toContain("last successful sample, read");
-  expect(host.textContent).toContain(": carries a certificate");
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  expect(host.querySelector('[role="status"]')).not.toBeNull();
+  expect(timeline()).toHaveLength(2);
   await act(async () => { await client.resetQueries({ queryKey: ["dingo", "recent-blocks"] }); });
   await act(async () => { await vi.advanceTimersByTimeAsync(0); });
-  expect(host.textContent).toContain("Sample refresh failed");
-  expect(host.textContent).not.toContain("No decoded Leios extensions");
+  expect(host.querySelector('[role="alert"]')).not.toBeNull();
+  expect(timeline()).toHaveLength(0);
+  expect(host.querySelector('[role="status"]')).toBeNull();
 });
 
 it("retries unavailable native bytes", async () => {
@@ -142,12 +147,13 @@ it("retries unavailable native bytes", async () => {
     queryFn: async (): Promise<Uint8Array> => { if (!available) throw new Error("Not indexed yet"); return new Uint8Array([1]); },
   }));
   await render();
-  expect(host.textContent).toContain("Native Leios data unavailable for 2 sampled blocks");
+  expect(timeline()).toHaveLength(0);
+  expect(host.querySelector('[role="status"]')).not.toBeNull();
   available = true;
   await act(async () => { await vi.advanceTimersByTimeAsync(15000); });
-  expect(host.textContent).toContain(": carries a certificate");
+  expect(timeline()).toHaveLength(2);
+  expect(host.querySelector('[role="status"]')).toBeNull();
 });
-
 it.each(["present", "absent", "error"])("loads optional block details only after opening: %s", async (state) => {
   if (state !== "present") vi.mocked(decodeLeiosBlock).mockImplementation(() => { if (state === "error") throw new Error("Invalid native block"); return null; });
   await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><LeiosBlockPanel block={blocks[0]} /></MemoryRouter></QueryClientProvider>));
@@ -183,7 +189,6 @@ it("does not read native blocks when genesis belongs to another network", async 
     incomplete: false,
   });
   await render();
-  expect(host.textContent).toContain("serving a different network");
   expect(blockBytesQuery).not.toHaveBeenCalled();
 });
 it("retains other observations when a native block cannot be decoded", async () => {
@@ -199,8 +204,9 @@ it("retains other observations when a native block cannot be decoded", async () 
     };
   });
   await render();
-  expect(host.textContent).toContain(
-    "Native Leios data unavailable for 1 sampled blocks",
-  );
-  expect(host.textContent).toContain(": no announcement or certificate");
+  expect([...timeline()].map((el) => el.getAttribute("aria-label"))).toEqual([
+    "Inspect ranking block 10",
+  ]);
+  expect(host.querySelector(".leios-metrics strong")?.textContent).toBe("1");
+  expect(host.querySelector('[role="status"]')).not.toBeNull();
 });

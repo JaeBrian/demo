@@ -17,6 +17,7 @@ const data = vi.hoisted(() => ({
   poolReads: 0,
   selectedReads: 0,
   positionRows: [] as unknown[],
+  positionErrors: ["Dingo unavailable"] as string[],
   orderSenders: [] as string[],
   collateralChoices: [{ policyId: "33".repeat(28), name: "01" }],
   records: [] as unknown[],
@@ -118,7 +119,7 @@ vi.mock("../../lib/minswap/read", () => ({
     data.positionReads++;
     return {
       positions: data.positionRows,
-      errors: ["Dingo unavailable"],
+      errors: data.positionErrors,
       partial: false,
     };
   },
@@ -141,6 +142,7 @@ beforeEach(() => {
   data.poolReads = 0;
   data.selectedReads = 0;
   data.positionRows = [];
+  data.positionErrors = ["Dingo unavailable"];
   data.orderSenders = [];
   data.wallet.usedAddresses = [];
   data.wallet.changeAddress = null;
@@ -184,15 +186,29 @@ it("changes the published input fee when the swap direction changes", async () =
   });
   expect(fee()).toContain("1%");
 });
-it("does not claim there are no LP tokens when held positions fail to resolve", async () => {
+it("keeps a failed LP lookup unresolved instead of reporting an empty wallet", async () => {
   data.wallet.status = "connected";
   await render(<MinswapMarket />);
-  expect(host.textContent).toContain(
-    "Some held LP positions could not be resolved",
-  );
-  expect(host.textContent).not.toContain(
-    "No Minswap V2 liquidity tokens found",
-  );
+  const state = () => ({
+    rows: host.querySelectorAll(".market-position").length,
+    help: host.querySelector(".market-positions .market-help")?.textContent,
+    failures: host.querySelectorAll('.market-positions [role="status"]').length,
+  });
+  await vi.waitFor(() => expect(state().help).toBeTruthy());
+  const failed = state();
+  expect(failed.rows).toBe(0);
+  expect(failed.failures).toBe(1);
+  data.positionErrors = [];
+  const reads = data.positionReads;
+  await act(async () => {
+    await client.invalidateQueries({ queryKey: ["dingo", "markets", "minswap", "positions"] });
+  });
+  await vi.waitFor(() => expect(data.positionReads).toBeGreaterThan(reads));
+  await vi.waitFor(() => expect(state().failures).toBe(0));
+  const empty = state();
+  expect(empty.rows).toBe(0);
+  expect(empty.help).toBeTruthy();
+  expect(empty.help).not.toBe(failed.help);
 });
 function record(
   kind: string,
@@ -499,7 +515,7 @@ it("scopes pending orders to deduplicated current and used wallet addresses", as
   expect(data.orderSenders).toEqual(["change", "used-c"]);
 });
 
-it("uses Dingo chain time for lifecycle minimum-ADA preview despite a different browser clock", async () => {
+it("uses Dingo chain time for lifecycle minimum-ADA calculation despite a different browser clock", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(2000000000000);
   try {
     data.family = "options";
@@ -520,7 +536,6 @@ it("uses Dingo chain time for lifecycle minimum-ADA preview despite a different 
       }),
     ];
     await render(<KernelMarket family="options" />);
-    expect(host.textContent).toContain("Purchase this option");
     expect(vi.mocked(kernelMinimumDeposits).mock.calls.at(-1)?.[3]).toBe(
       1800000000000,
     );

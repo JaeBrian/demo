@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { expect, it } from "vitest";
 import { PoolRelays, type PoolRelay } from "./PoolRelays";
 
-it("shows both IP families, DNS endpoints, and SRV records without inventing ports", async () => {
+it("renders both IP families, DNS endpoints, and SRV records without inventing ports", async () => {
   const client = new QueryClient();
   const relays: PoolRelay[] = [
     {

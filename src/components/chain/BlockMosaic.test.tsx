@@ -5,7 +5,7 @@ import { QueryClient, QueryClientProvider, notifyManager } from "@tanstack/react
 import { expect, it, vi } from "vitest";
 import { BlockMosaic } from "./BlockMosaic";
 
-it("requests the first bounded mosaic page without an extra click", async () => {
+it("requests the first bounded mosaic page automatically", async () => {
   notifyManager.setScheduler(queueMicrotask);
   vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
   vi.mocked(fetch).mockResolvedValue(new Response("[]", { status: 200 }));
@@ -18,8 +18,10 @@ it("requests the first bounded mosaic page without an extra click", async () => 
       <BlockMosaic hash={"11".repeat(32)} total={100} />
     </QueryClientProvider></MemoryRouter>));
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(String(vi.mocked(fetch).mock.calls[0][0])).toContain("count=40");
-    expect(container.textContent).toContain("0 of 100 records loaded");
+    const url = new URL(String(vi.mocked(fetch).mock.calls[0][0]), "http://localhost");
+    expect(url.pathname).toContain(`/blocks/${"11".repeat(32)}/txs/cbor`);
+    expect(url.searchParams.get("page")).toBe("1");
+    expect(url.searchParams.get("count")).toBe("40");
   } finally {
     await act(async () => root.unmount());
     client.clear();
@@ -43,9 +45,10 @@ it("decodes a Dijkstra transaction in the block mosaic", async () => {
     await act(async () => root.render(<MemoryRouter><QueryClientProvider client={client}>
       <BlockMosaic hash={"22".repeat(32)} total={1} />
     </QueryClientProvider></MemoryRouter>));
-    expect(container.textContent).toContain("1 transaction ");
-    expect(container.textContent).toContain("1 of 1 records loaded");
-    expect(container.textContent).not.toContain("undecodable");
+    const tiles = container.querySelectorAll(".mosaic-strip li a");
+    expect(tiles).toHaveLength(1);
+    expect(tiles[0].getAttribute("href")).toContain(`/explorer/tx/${tx_hash}`);
+    expect(container.querySelector('[role="alert"]')).toBeNull();
   } finally {
     await act(async () => root.unmount());
     client.clear();

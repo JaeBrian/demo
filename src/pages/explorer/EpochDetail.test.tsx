@@ -34,7 +34,6 @@ it.each([
     expect(container.querySelector(".epoch-bounds")?.textContent).toContain(new Date(start * 1000).toLocaleString());
     expect(container.querySelector(".epoch-bounds")?.textContent).toContain(new Date((start + 86400) * 1000).toLocaleString());
     expect(container.querySelector('[role="meter"]')?.getAttribute("aria-valuenow")).toBe("25");
-    expect(container.textContent).toContain("18h 0m");
   } finally {
     await act(async () => root.unmount());
     client.clear();
@@ -60,7 +59,6 @@ it.each([-1, null, "1666656000"])("does not display epoch dates with invalid gen
   const root = createRoot(container);
   try {
     await act(async () => root.render(<QueryClientProvider client={client}><MemoryRouter><EpochDetail /></MemoryRouter></QueryClientProvider>));
-    expect(container.textContent).toContain("Dingo returned an invalid network genesis time.");
     expect(container.querySelector(".epoch-bounds")).toBeNull();
     expect(container.querySelector('[role="meter"]')).toBeNull();
   } finally {

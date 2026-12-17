@@ -8,17 +8,21 @@ import { NodeHealthStrip } from "./NodeHealthStrip";
 vi.mock("../../lib/dingo/nodeHealth", () => ({
   useNodeHealth: vi.fn(() => ({ isLoading: true, dataUpdatedAt: 0 })),
 }));
-it("identifies rollback reconciliation while the cleared health record reloads", async () => {
+it("distinguishes rollback reconciliation from first connection while the cleared health record reloads", async () => {
   const previous = useTipStore.getState();
   const client = new QueryClient();
   const container = document.createElement("div");
   const root = createRoot(container);
   try {
     vi.mocked(useNodeHealth).mockReturnValue({ isLoading: true, dataUpdatedAt: 0 } as ReturnType<typeof useNodeHealth>);
-    useTipStore.setState({ lastAction: "undo", lastEventAt: Date.now(), tip: null });
+    useTipStore.setState({ lastAction: null, lastEventAt: null, tip: null });
     await act(async () => root.render(<QueryClientProvider client={client}><NodeHealthStrip /></QueryClientProvider>));
-    expect(container.textContent).toContain("Reconciling chain");
-    expect(container.textContent).not.toContain("Connecting to Dingo");
+    const connecting = container.textContent;
+    expect(container.querySelector('[role="status"]')).toBeNull();
+    useTipStore.setState({ lastAction: "undo", lastEventAt: 1, tip: null });
+    await act(async () => {});
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
+    expect(container.textContent).not.toBe(connecting);
   } finally { await act(async () => root.unmount()); useTipStore.setState(previous); client.clear(); }
 });
 
@@ -33,9 +37,10 @@ it("keeps health visible alongside failed network verification", async () => {
   try {
     useTipStore.setState({ lastAction: null, lastEventAt: null, tip: null });
     await act(async () => root.render(<QueryClientProvider client={client}><NodeHealthStrip /></QueryClientProvider>));
-    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-    expect(container.textContent).toContain("Healthy");
-    expect(container.textContent).toContain("Network verification unavailable");
-    expect(container.querySelector("[title]")?.getAttribute("title")).toContain("Tip #42");
+    await vi.waitFor(() => expect(client.isFetching()).toBe(0));
+    await act(async () => {});
+    expect(container.querySelector(".bg-emerald-500")).not.toBeNull();
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
+    expect(container.querySelector("[title]")?.getAttribute("title")).toContain("42");
   } finally { await act(async () => root.unmount()); useTipStore.setState(previous); client.clear(); }
 });
