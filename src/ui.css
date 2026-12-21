@@ -1300,7 +1300,7 @@
   cursor: default;
 }
 .experience-primary,
-.workspace-main .wallet-welcome .visual-empty button,
+.workspace-main .wallet-welcome .visual-empty :not([popover]) > button,
 .workspace-main button.tool-primary,
 .wallet-form-card button[type="submit"],
 .swap-workbench .wallet-form-card > button:last-of-type,
@@ -1320,7 +1320,7 @@
   font-weight: 600;
 }
 .experience-primary:not(:disabled):hover,
-.workspace-main .wallet-welcome .visual-empty button:not(:disabled):hover,
+.workspace-main .wallet-welcome .visual-empty :not([popover]) > button:not(:disabled):hover,
 .workspace-main button.tool-primary:not(:disabled):hover,
 .wallet-form-card button[type="submit"]:not(:disabled):hover,
 .swap-workbench .wallet-form-card > button:last-of-type:not(:disabled):hover,
