@@ -74,6 +74,9 @@
   background: var(--surface-1);
   overflow: hidden;
 }
+.data-panel:has(.chart-tooltip) {
+  overflow: visible;
+}
 .panel-heading {
   display: flex;
   flex-wrap: wrap;
@@ -301,7 +304,7 @@
 .chart-tooltip {
   position: absolute;
   bottom: calc(100% + 8px);
-  left: 50%;
+  left: calc(var(--column-position) * 100%);
   z-index: 10;
   display: grid;
   gap: 2px;
@@ -314,7 +317,7 @@
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
-  transform: translateX(-50%) scale(0.95);
+  transform: translateX(calc(var(--column-position) * -100%)) scale(0.95);
   transform-origin: bottom center;
   transition:
     opacity 160ms var(--ease-out),
@@ -328,7 +331,7 @@
 .chart-column:hover .chart-tooltip,
 .chart-column:focus-visible .chart-tooltip {
   opacity: 1;
-  transform: translateX(-50%);
+  transform: translateX(calc(var(--column-position) * -100%));
 }
 .chart-axis {
   display: flex;
