@@ -241,7 +241,7 @@ export function BarChart({
           {title}
         </span>
         {items.map((item, i) => {
-          const columnPosition = i / (items.length - 1);
+          const columnCenter = (i + 0.5) / items.length;
           const content = (
             <>
               <span
@@ -250,7 +250,7 @@ export function BarChart({
               />
               <span
                 className="chart-tooltip"
-                style={{ "--column-position": columnPosition } as CSSProperties}
+                style={{ "--column-center": columnCenter } as CSSProperties}
               >
                 {item.label}
                 <strong>{item.value.toLocaleString()}</strong>
